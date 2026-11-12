@@ -57,6 +57,10 @@ STATEWIDE_COUNTIES = [
     "Bronx", "Kings", "New York", "Queens", "Richmond"]
 
 
+class NoParcelsError(RuntimeError):
+    """The parcel source returned nothing for a county."""
+
+
 def slug(s):
     return re.sub(r"[^a-z0-9]+", "-", str(s).lower()).strip("-") or "unknown"
 
@@ -84,12 +88,33 @@ def county_boundary(name, state_fips, session):
     return g
 
 
+def join_attributes(par, cfg, session):
+    """Counties whose own parcel layer is geometry only (Dutchess): attach the NYS
+    tax-roll attributes from a statewide layer, matched on SWIS + print key."""
+    attrs = osp.fetch_arcgis(cfg["attr_url"], where=cfg["attr_where"], session=session,
+                             label="Tax-roll attributes")
+    attrs = pd.DataFrame(attrs.drop(columns="geometry", errors="ignore"))
+    ck = cfg.get("join_county", ["Swis", "PrintKey"])
+    ak = cfg.get("join_attr", ["SWIS", "PRINT_KEY"])
+    attrs = attrs.drop_duplicates(ak)
+    drop = [c for c in attrs.columns if c in par.columns and c not in ak]
+    attrs = attrs.drop(columns=drop + ["OBJECTID"], errors="ignore")
+    out = par.merge(attrs, left_on=ck, right_on=ak, how="left", suffixes=("", "_attr"))
+    print(f"  attributes joined for {out[ak[1]].notna().sum()}/{len(par)} parcels",
+          file=sys.stderr)
+    return gpd.GeoDataFrame(out, geometry="geometry", crs=par.crs)
+
+
 def get_parcels(cfg, bbox, cache, refresh, session):
     if cache.exists() and not refresh:
-        print(f"  parcels: using cache {cache}", file=sys.stderr)
-        return gpd.read_file(cache)
+        cached = gpd.read_file(cache)
+        if not cached.empty:
+            print(f"  parcels: using cache {cache}", file=sys.stderr)
+            return cached
+        print(f"  parcels: cache {cache} is empty, downloading again", file=sys.stderr)
     url = cfg.get("parcel_url") or STATEWIDE_PARCELS
-    where = cfg.get("parcel_where") or f"COUNTY_NAME='{cfg['name']}'"
+    # the statewide service writes "NewYork" and "StLawrence"
+    where = cfg.get("parcel_where") or f"COUNTY_NAME='{cfg['name'].replace(' ', '')}'"
     try:
         par = osp.fetch_arcgis(url, where=where, bbox_4326=bbox, session=session,
                                label="Parcels")
@@ -97,8 +122,16 @@ def get_parcels(cfg, bbox, cache, refresh, session):
         if url == STATEWIDE_PARCELS:
             raise
         print(f"  {e}\n  trying the NYS statewide parcel service", file=sys.stderr)
-        par = osp.fetch_arcgis(STATEWIDE_PARCELS, where=f"COUNTY_NAME='{cfg['name']}'",
+        par = osp.fetch_arcgis(STATEWIDE_PARCELS, where=f"COUNTY_NAME='{cfg['name'].replace(' ', '')}'",
                                bbox_4326=bbox, session=session, label="Parcels")
+    if cfg.get("attr_url") and not par.empty:
+        par = join_attributes(par, cfg, session)
+    if par.empty:
+        raise NoParcelsError(
+            f"No parcels returned for {cfg['name']} from {url}. The NYS statewide service "
+            "does not include every county (Nassau, Monroe, Niagara, Dutchess... are "
+            "missing); add \"parcel_url\" (and \"parcel_where\") for this county to "
+            "counties.json.")
     cache.parent.mkdir(parents=True, exist_ok=True)
     par.to_file(cache, driver="GPKG")
     return par
@@ -245,6 +278,8 @@ def main():
                     help="County name; repeat for several")
     ap.add_argument("--all", action="store_true",
                     help="Every county in counties.json plus the statewide service list")
+    ap.add_argument("--allmissing", action="store_true",
+                    help="Like --all, but only counties with no parcels.csv in --out yet")
     ap.add_argument("--nypad", required=False, help="NYPAD file geodatabase (.gdb)")
     ap.add_argument("--nypad-layer", default=None)
     ap.add_argument("--config", default=str(HERE / "counties.json"))
@@ -273,8 +308,23 @@ def main():
     defaults = config.get("counties", {})
 
     names = list(args.county)
-    if args.all:
+    if args.all or args.allmissing:
         names = sorted({*(c["name"] for c in defaults.values()), *STATEWIDE_COUNTIES})
+        # counties flagged "status": "problem" in counties.json are left out of bulk runs
+        bad = {c["name"].lower(): c.get("description", "") for c in defaults.values()
+               if c.get("status") == "problem"}
+        for n in names:
+            if n.lower() in bad:
+                print(f"Skipping {n}: {bad[n.lower()]}", file=sys.stderr)
+        names = [n for n in names if n.lower() not in bad]
+    if args.allmissing:
+        known = {c["name"].lower(): k for k, c in defaults.items()}
+        names = [n for n in names
+                 if not (out / known.get(n.lower(), slug(n)) / "parcels.csv").exists()]
+        print(f"Counties not yet built in {out}: {', '.join(names) or 'none'}",
+              file=sys.stderr)
+        if not names:
+            return
     if args.set_cors and not names and not args.upload_only:
         r2_set_cors(r2_client(), os.environ["R2_BUCKET"],
                     [o.strip() for o in args.set_cors.split(",")])
@@ -292,7 +342,7 @@ def main():
     opts = SimpleNamespace(classes=args.classes, include_overlap=args.include_overlap,
                            in_nypad=args.in_nypad, min_acres=0.0)
     s = requests.Session()
-    entries = []
+    entries, skipped = [], []
     for name in names:
         key, cfg = by_name.get(name.lower(), (slug(name), {"name": name}))
         print(f"\n=== {cfg['name']} County", file=sys.stderr)
@@ -327,13 +377,19 @@ def main():
                 "parcel_source": cfg.get("parcel_url") or STATEWIDE_PARCELS,
                 "county_os_source": cfg.get("county_os_url"),
                 "classes": args.classes}))
+        except NoParcelsError as e:
+            print(f"  SKIPPED (no data, nothing written or uploaded): {e}", file=sys.stderr)
+            skipped.append(cfg["name"])
         except Exception as e:
             print(f"  FAILED: {e}", file=sys.stderr)
+            skipped.append(cfg["name"])
             if len(names) == 1:
                 raise
 
+    if skipped:
+        print(f"\nNo data / not built: {', '.join(skipped)}", file=sys.stderr)
     if not entries:
-        sys.exit("Nothing was built")
+        sys.exit("Nothing was built; nothing uploaded")
     client = r2_client() if args.upload else None
     prefix = os.environ.get("R2_PREFIX", "openspace")
     remote = r2_get_index(client, os.environ["R2_BUCKET"], prefix) if client else None

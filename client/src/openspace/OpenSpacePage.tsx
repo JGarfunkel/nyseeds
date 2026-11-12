@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import ParcelMap from "./ParcelMap";
+import StateMap from "./StateMap";
 import {
   afterCode,
   gapNumbers,
@@ -134,6 +135,8 @@ export default function OpenSpacePage() {
   useEffect(() => setPage(0), [countyKey, muni, statuses, minAcres, search, notesOnly, easementOnly, osChecked, largeChecked, propClass, countyOs, sort]);
 
   const muniEntry = county?.municipalities.find((m) => m.slug === muni);
+  // Counties without a county open space layer get no County OS filter, column or details.
+  const hasCountyOS = !!county?.county_os_source;
   const all = parcelsQ.data ?? [];
 
   // Choices for the two column filters, taken from the loaded county.
@@ -165,7 +168,7 @@ export default function OpenSpacePage() {
       if (notesOnly && !p.review_notes) return false;
       if (easementOnly && !(num(p.nypad_easement_acres) > 0)) return false;
       if (!classMatch(p)) return false;
-      if (countyOs && (countyOs === NONE ? !!p.county_os_classification : p.county_os_classification !== countyOs)) return false;
+      if (hasCountyOS && countyOs && (countyOs === NONE ? !!p.county_os_classification : p.county_os_classification !== countyOs)) return false;
       // Parcels listed only because of their size have "large parcel" as the sole rule.
       // With neither or both boxes ticked, nothing is excluded.
       if (osChecked !== largeChecked && osChecked !== isOpenSpace(p)) return false;
@@ -193,7 +196,7 @@ export default function OpenSpacePage() {
       if (x > y) return sort.dir;
       return num(b.parcel_acres) - num(a.parcel_acres);
     });
-  }, [all, muniEntry, statuses, minAcres, search, notesOnly, easementOnly, osChecked, largeChecked, classMatch, countyOs, sort]);
+  }, [all, muniEntry, statuses, minAcres, search, notesOnly, easementOnly, osChecked, largeChecked, classMatch, countyOs, hasCountyOS, sort]);
 
   const selected = all.find((p) => p.parcel_id === selectedId);
   const selectedMuni = selected
@@ -238,17 +241,39 @@ export default function OpenSpacePage() {
   const sortBy = (key: SortKey) =>
     setSort((cur) => (cur.key === key ? { key, dir: cur.dir === 1 ? -1 : 1 } : { key, dir: key === "parcel_acres" ? -1 : 1 }));
 
+  // Choosing a county, or "" for none, clears the filters tied to the previous one.
+  const selectCounty = (key: string) => {
+    setCountyKey(key);
+    setMuni("");
+    setPropClass("");
+    setCountyOs("");
+    setSelectedId("");
+  };
+
   const loadError = config.error || index.error || parcelsQ.error;
 
   return (
     <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
-      <h1 className="text-2xl font-bold text-gray-900">NYSeeds: Open Space Explorer</h1>
-      <p className="mt-1 max-w-3xl text-sm text-gray-600">
-        Tax parcels classed as open space by the assessor, mapped in the county open space layer, or
-        covered by the <a target="_blank" rel="noopener" href="https://www.nypad.org/InteractiveMap">New York Protected Areas Database (NYPAD)</a>, 
-        plus larger parcels of any class (5 acres, default). Each row shows the parcel's local assessment status and the
-        NYPAD record that covers it, if any.
-      </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+        <h1 className="text-2xl font-bold text-gray-900">NYSeeds: Open Space Explorer</h1>
+        <p className="mt-1 max-w-3xl text-sm text-gray-600">
+          Tax parcels classed as open space by the assessor, mapped in the county open space layer, or
+          covered by the <a target="_blank" rel="noopener" href="https://www.nypad.org/InteractiveMap">New York Protected Areas Database (NYPAD)</a>, 
+          plus larger parcels of any class (5 acres, default). Each row shows the parcel's local assessment status and the
+          NYPAD record that covers it, if any.
+        </p>
+        </div>
+        {countyKey && (
+          <button
+            type="button"
+            className="shrink-0 self-start rounded border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-800 hover:bg-gray-50"
+            onClick={() => selectCounty("")}
+          >
+            Show State Map
+          </button>
+        )}
+      </div>
 
       <div className="mt-4 flex flex-wrap items-end gap-3">
         <label className="flex flex-col text-xs font-medium text-gray-600">
@@ -256,13 +281,7 @@ export default function OpenSpacePage() {
           <select
             className="mt-1 rounded border border-gray-300 bg-white px-2 py-1.5 text-sm text-gray-900"
             value={countyKey}
-            onChange={(e) => {
-              setCountyKey(e.target.value);
-              setMuni("");
-              setPropClass("");
-              setCountyOs("");
-              setSelectedId("");
-            }}
+            onChange={(e) => selectCounty(e.target.value)}
           >
             <option value="">Select a county</option>
             {index.data?.counties.map((c) => (
@@ -335,23 +354,25 @@ export default function OpenSpacePage() {
             ))}
           </datalist>
         </label>
-        <label className="flex flex-col text-xs font-medium text-gray-600">
-          County OS
-          <select
-            className="mt-1 max-w-[14rem] rounded border border-gray-300 bg-white px-2 py-1.5 text-sm text-gray-900 disabled:bg-gray-100"
-            value={countyOs}
-            disabled={!county}
-            onChange={(e) => setCountyOs(e.target.value)}
-          >
-            <option value="">All</option>
-            <option value={NONE}>Not in county layer</option>
-            {countyOsOptions.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-        </label>
+        {hasCountyOS && (
+          <label className="flex flex-col text-xs font-medium text-gray-600">
+            County OS
+            <select
+              className="mt-1 max-w-[14rem] rounded border border-gray-300 bg-white px-2 py-1.5 text-sm text-gray-900 disabled:bg-gray-100"
+              value={countyOs}
+              disabled={!county}
+              onChange={(e) => setCountyOs(e.target.value)}
+            >
+              <option value="">All</option>
+              <option value={NONE}>Not in county layer</option>
+              {countyOsOptions.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <div className="flex flex-col text-xs font-medium text-gray-600">
           NYPAD status
           <div className="mt-1 flex gap-1">
@@ -387,8 +408,12 @@ export default function OpenSpacePage() {
       {index.data && index.data.counties.length === 0 && (
         <p className="mt-4 text-sm text-gray-600">No counties have been built yet.</p>
       )}
-      {!county && index.data && index.data.counties.length > 0 && (
-        <p className="mt-6 text-sm text-gray-600">Choose a county to list its open space parcels.</p>
+      {!county && dataUrl && (
+        <StateMap
+          dataUrl={dataUrl}
+          openable={new Set(index.data?.counties.map((c) => c.key))}
+          onSelect={selectCounty}
+        />
       )}
       {county && parcelsQ.isLoading && <p className="mt-6 text-sm text-gray-600">Loading {county.name} County parcels…</p>}
 
@@ -426,7 +451,7 @@ export default function OpenSpacePage() {
                       <Th label="Owner" k="owner" sort={sort} onSort={sortBy} />
                       <Th label="Acres" k="parcel_acres" sort={sort} onSort={sortBy} right />
                       <Th label="Property class" k="prop_class" sort={sort} onSort={sortBy} />
-                      <th className="px-2 py-2">County OS</th>
+                      {hasCountyOS && <th className="px-2 py-2">County OS</th>}
                       <Th label="NYPAD" k="nypad_status" sort={sort} onSort={sortBy} />
                     </tr>
                   </thead>
@@ -455,7 +480,9 @@ export default function OpenSpacePage() {
                           </div>
                           <div className="text-xs text-gray-500">{afterCode(p.roll_section)}</div>
                         </td>
-                        <td className="px-2 py-1.5 text-gray-700">{p.county_os_classification || "—"}</td>
+                        {hasCountyOS && (
+                          <td className="px-2 py-1.5 text-gray-700">{p.county_os_classification || "—"}</td>
+                        )}
                         <td className="px-2 py-1.5">
                           {isOpenSpace(p) ? (
                             <span className={`whitespace-nowrap rounded px-1.5 py-0.5 text-xs ${STATUS_STYLE[p.nypad_status]?.badge ?? ""}`}>
@@ -480,7 +507,7 @@ export default function OpenSpacePage() {
                     ))}
                     {shown.length === 0 && (
                       <tr>
-                        <td colSpan={7} className="px-2 py-6 text-center text-gray-500">
+                        <td colSpan={hasCountyOS ? 7 : 6} className="px-2 py-6 text-center text-gray-500">
                           No parcels match these filters.
                         </td>
                       </tr>
@@ -516,7 +543,7 @@ export default function OpenSpacePage() {
                     />
                   </div>
                   {selected ? (
-                    <ParcelDetails p={selected} onClose={() => setSelectedId("")} />
+                    <ParcelDetails p={selected} hasCountyOS={hasCountyOS} onClose={() => setSelectedId("")} />
                   ) : (
                     <p className="text-xs text-gray-500">Click a parcel on the map to see its record.</p>
                   )}
@@ -625,7 +652,7 @@ const DETAIL_GROUPS: { title: string; fields: [string, string][] }[] = [
   },
 ];
 
-function ParcelDetails({ p, onClose }: { p: Parcel; onClose: () => void }) {
+function ParcelDetails({ p, hasCountyOS, onClose }: { p: Parcel; hasCountyOS: boolean; onClose: () => void }) {
   const fmt = (k: string, v: string) => {
     if (k.endsWith("_share") && v) return `${Math.round(num(v) * 100)}%`;
     if (k === "nypad_easement_acres") return `${num(v).toFixed(2)} of ${num(p.parcel_acres).toFixed(2)} acres`;
@@ -649,7 +676,7 @@ function ParcelDetails({ p, onClose }: { p: Parcel; onClose: () => void }) {
           <span className="font-semibold">Notes:</span> {p.review_notes}
         </p>
       )}
-      {DETAIL_GROUPS.map((g) => {
+      {DETAIL_GROUPS.filter((g) => hasCountyOS || g.title !== "County open space layer").map((g) => {
         const rows = g.fields.filter(([k]) => p[k] && !(k === "nypad_easement_acres" && !(num(p[k]) > 0)) && !(k === "unit_count" && num(p[k]) <= 1));
         if (!rows.length) return null;
         return (

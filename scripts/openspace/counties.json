@@ -1,12 +1,264 @@
 {
   "state_fips": "36",
   "counties": {
+    "albany": {
+      "name": "Albany",
+      "large_acres": 50
+    },
+    "allegany": {
+      "name": "Allegany",
+      "large_acres": 50
+    },
+    "bronx": {
+      "name": "Bronx",
+      "large_acres": 10
+    },
+    "broome": {
+      "name": "Broome",
+      "large_acres": 50
+    },
+    "cattaraugus": {
+      "name": "Cattaraugus",
+      "large_acres": 50
+    },
+    "cayuga": {
+      "name": "Cayuga",
+      "large_acres": 50
+    },
+    "chautauqua": {
+      "name": "Chautauqua",
+      "large_acres": 50
+    },
+    "chemung": {
+      "name": "Chemung",
+      "large_acres": 50
+    },
+    "chenango": {
+      "name": "Chenango",
+      "large_acres": 50
+    },
+    "clinton": {
+      "name": "Clinton",
+      "large_acres": 50
+    },
+    "columbia": {
+      "name": "Columbia",
+      "large_acres": 50
+    },
+    "cortland": {
+      "name": "Cortland",
+      "large_acres": 50
+    },
+    "delaware": {
+      "name": "Delaware",
+      "large_acres": 50
+    },
+    "dutchess": {
+      "name": "Dutchess",
+      "large_acres": 25,
+      "parcel_url": "https://gis.dutchessny.gov/server/rest/services/ParcelAccess_Public/MapServer/3",
+      "parcel_where": "1=1",
+      "attr_url": "https://gisservices.its.ny.gov/arcgis/rest/services/NYS_Tax_Parcel_Centroid_Points/FeatureServer/0",
+      "attr_where": "COUNTY_NAME='Dutchess'"
+    },
+    "erie": {
+      "name": "Erie",
+      "large_acres": 50
+    },
+    "essex": {
+      "name": "Essex",
+      "large_acres": 50
+    },
+    "franklin": {
+      "name": "Franklin",
+      "large_acres": 50
+    },
+    "fulton": {
+      "name": "Fulton",
+      "large_acres": 50
+    },
+    "genesee": {
+      "name": "Genesee",
+      "large_acres": 50
+    },
+    "greene": {
+      "name": "Greene",
+      "large_acres": 50
+    },
+    "hamilton": {
+      "name": "Hamilton",
+      "large_acres": 50
+    },
+    "herkimer": {
+      "name": "Herkimer",
+      "large_acres": 50
+    },
+    "jefferson": {
+      "name": "Jefferson",
+      "large_acres": 50
+    },
+    "kings": {
+      "name": "Kings",
+      "large_acres": 10
+    },
+    "lewis": {
+      "name": "Lewis",
+      "large_acres": 50
+    },
+    "livingston": {
+      "name": "Livingston",
+      "large_acres": 50
+    },
+    "madison": {
+      "name": "Madison",
+      "large_acres": 50
+    },
+    "monroe": {
+      "name": "Monroe",
+      "large_acres": 50
+    },
+    "montgomery": {
+      "name": "Montgomery",
+      "large_acres": 50
+    },
+    "nassau": {
+      "name": "Nassau",
+      "large_acres": 10,
+      "parcel_url": "https://services6.arcgis.com/a523XM128lX5Nsff/arcgis/rest/services/Nassau_parcels/FeatureServer/6",
+      "parcel_where": "1=1"
+    },
+    "new-york": {
+      "name": "New York",
+      "large_acres": 10
+    },
+    "niagara": {
+      "name": "Niagara",
+      "large_acres": 50
+    },
+    "oneida": {
+      "name": "Oneida",
+      "large_acres": 50
+    },
+    "onondaga": {
+      "name": "Onondaga",
+      "large_acres": 50
+    },
+    "ontario": {
+      "name": "Ontario",
+      "large_acres": 50
+    },
+    "orange": {
+      "name": "Orange",
+      "large_acres": 25
+    },
+    "orleans": {
+      "name": "Orleans",
+      "large_acres": 50
+    },
+    "oswego": {
+      "name": "Oswego",
+      "large_acres": 50
+    },
+    "otsego": {
+      "name": "Otsego",
+      "large_acres": 50
+    },
+    "putnam": {
+      "name": "Putnam",
+      "large_acres": 10
+    },
+    "queens": {
+      "name": "Queens",
+      "large_acres": 10
+    },
+    "rensselaer": {
+      "name": "Rensselaer",
+      "large_acres": 50
+    },
+    "richmond": {
+      "name": "Richmond",
+      "large_acres": 10
+    },
+    "rockland": {
+      "name": "Rockland",
+      "large_acres": 10
+    },
+    "saratoga": {
+      "name": "Saratoga",
+      "large_acres": 50
+    },
+    "schenectady": {
+      "name": "Schenectady",
+      "large_acres": 50
+    },
+    "schoharie": {
+      "name": "Schoharie",
+      "large_acres": 50
+    },
+    "schuyler": {
+      "name": "Schuyler",
+      "large_acres": 50
+    },
+    "seneca": {
+      "name": "Seneca",
+      "large_acres": 50
+    },
+    "st-lawrence": {
+      "name": "St Lawrence",
+      "large_acres": 50
+    },
+    "steuben": {
+      "name": "Steuben",
+      "large_acres": 50
+    },
+    "suffolk": {
+      "name": "Suffolk",
+      "status": "problem",
+      "description": "Parcel download hangs: ~500k parcels from the NYS statewide service stall even with parallel fetch and shorter timeouts. --all and --allmissing skip counties with status 'problem'; name it with --county Suffolk to try again.",
+      "large_acres": 25
+    },
+    "sullivan": {
+      "name": "Sullivan",
+      "large_acres": 50
+    },
+    "tioga": {
+      "name": "Tioga",
+      "large_acres": 50
+    },
+    "tompkins": {
+      "name": "Tompkins",
+      "large_acres": 50
+    },
+    "ulster": {
+      "name": "Ulster",
+      "large_acres": 25
+    },
+    "warren": {
+      "name": "Warren",
+      "large_acres": 50
+    },
+    "washington": {
+      "name": "Washington",
+      "large_acres": 50
+    },
+    "wayne": {
+      "name": "Wayne",
+      "large_acres": 50
+    },
     "westchester": {
       "name": "Westchester",
-      "large_acres": 5,
+      "large_acres": 10,
       "parcel_url": "https://giswww.westchestergov.com/ArcGIS/rest/services/DataHub_TaxParcels/MapServer/0",
       "parcel_where": "1=1",
       "county_os_url": "https://services.arcgis.com/XKEHpOulfycN9cGC/ArcGIS/rest/services/AlldataMerge/FeatureServer/16"
+    },
+    "wyoming": {
+      "name": "Wyoming",
+      "large_acres": 50
+    },
+    "yates": {
+      "name": "Yates",
+      "large_acres": 50
     }
   }
 }

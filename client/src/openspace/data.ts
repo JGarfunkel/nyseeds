@@ -106,6 +106,30 @@ export const gapNumbers = (v: string | undefined) =>
     .join(", ");
 export const afterCode =(v: string | undefined) => (v ?? "").replace(/^[^:]*:\s*/, "");
 
+/** One county's figures in county_summary.json (areas in square miles). Parcel-based
+ *  fields are null for counties whose parcels have not been built. */
+export interface CountySummary {
+  name: string;
+  built: boolean;
+  land_sq_mi: number;
+  nypad_sq_mi: number;
+  pct_protected: number | null;
+  partial_nypad_sq_mi: number | null;
+  partial_nypad_covered_sq_mi: number | null;
+  partial_nypad_uncovered_sq_mi: number | null;
+  candidate_sq_mi: number | null;
+  in_nypad_parcels_sq_mi: number | null;
+  large_parcel_sq_mi: number | null;
+  pct_effective: number | null;
+  pct_candidate_in_nypad: number | null;
+}
+
+export interface CountySummaryData {
+  updated: string;
+  nypad: string;
+  counties: Record<string, CountySummary>;
+}
+
 export const STATUS_STYLE: Record<string, { badge: string; fill: string }> = {
   "Not in NYPAD": { badge: "bg-red-100 text-red-800", fill: "#dc2626" },
   "Partly in NYPAD": { badge: "bg-amber-100 text-amber-800", fill: "#d97706" },

@@ -245,7 +245,7 @@ COUNTY_OS_COLS = [("GENTYPE", "county_os_classification"), ("TYPE", "county_os_t
 def _post(session, url, data, label):
     for attempt in range(4):
         try:
-            r = session.post(url, data=data, timeout=180)
+            r = session.post(url, data=data, timeout=(15, 90))
             r.raise_for_status()
             js = r.json()
             if "error" in js:
@@ -271,15 +271,25 @@ def fetch_arcgis(layer_url, where="1=1", bbox_4326=None, session=None, label="la
     ids = _post(s, f"{layer_url}/query", {**q, "returnIdsOnly": "true"}, label)
     oids = sorted(ids.get("objectIds") or [])
     print(f"  {label}: {len(oids)} features to download", file=sys.stderr)
-    frames = []
-    for i in range(0, len(oids), chunk):
-        part = oids[i:i + chunk]
+    parts = [oids[i:i + chunk] for i in range(0, len(oids), chunk)]
+
+    def grab(part):
         js = _post(s, f"{layer_url}/query",
                    {"objectIds": ",".join(map(str, part)), "outFields": "*",
                     "returnGeometry": "true", "outSR": 4326, "f": "geojson"}, label)
-        if js.get("features"):
-            frames.append(gpd.GeoDataFrame.from_features(js["features"], crs="EPSG:4326"))
-        print(f"  {label}: {min(i + chunk, len(oids))}/{len(oids)}", file=sys.stderr)
+        return js.get("features") or []
+
+    # big counties (Suffolk ~500k parcels) take thousands of requests; run several at once
+    from concurrent.futures import ThreadPoolExecutor
+    frames, done = [], 0
+    workers = 1 if len(parts) < 3 else 6
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        for feats, part in zip(ex.map(grab, parts), parts):
+            if feats:
+                frames.append(gpd.GeoDataFrame.from_features(feats, crs="EPSG:4326"))
+            done += len(part)
+            if (len(frames) % 10 == 0) or done >= len(oids):
+                print(f"  {label}: {done}/{len(oids)}", file=sys.stderr, flush=True)
     if not frames:
         return gpd.GeoDataFrame(geometry=[], crs="EPSG:4326")
     return gpd.GeoDataFrame(pd.concat(frames, ignore_index=True), crs="EPSG:4326")
@@ -497,7 +507,7 @@ def analyze(par, cos, nyp, args):
         "parcel_id": first_col(par, "SWIS_SBL_ID", "SBL").fillna("").astype(str),
         "swis_sbl": first_col(par, "SWIS_SBL_ID", "SBL"),
         "print_key": first_col(par, "PRINT_KEY"),
-        "address": first_col(par, "PARCEL_ADDR"),
+        "address": first_col(par, "PARCEL_ADDR", "PARCEL_ADD"),
         "municipality": first_col(par, "MUNI_NAME", "CITYTOWN_NAME"),
         "town": first_col(par, "CITYTOWN_NAME", "MUNI_NAME"),
         "owner": first_col(par, "PRIMARY_OWNER"),
@@ -573,6 +583,8 @@ def analyze(par, cos, nyp, args):
             & (df["parcel_acres"] >= args.min_acres) & first)
 
     # 6. review notes
+    has_county_layer = not cos.empty
+
     def notes(r, cls_ok, big):
         n = []
         if (big and not cls_ok and r.county_os_share < args.include_overlap
@@ -580,13 +592,19 @@ def analyze(par, cos, nyp, args):
             n.append("Large parcel, not open space class, not in NYPAD")
         if cls_ok and r.nypad_status == "Not in NYPAD":
             n.append("Open space class but not in NYPAD")
-        if r.county_os_share >= args.include_overlap and r.nypad_status == "Not in NYPAD":
-            n.append("In county open space layer but not in NYPAD")
-        if (r.nypad_status != "Not in NYPAD" and r.county_os_share < 0.10):
-            n.append("In NYPAD, not in county")
-        if (not cls_ok and isinstance(r.nypad_category, str) and "Fee" in r.nypad_category
-                and str(r.roll_section or "").startswith("1")):
-            n.append("NYPAD fee land on taxable roll with non-open-space class")
+        # County-layer checks only make sense where the county publishes a layer.
+        if has_county_layer:
+            if r.county_os_share >= args.include_overlap and r.nypad_status == "Not in NYPAD":
+                n.append("In county open space layer but not in NYPAD")
+            if r.nypad_status != "Not in NYPAD" and r.county_os_share < 0.10:
+                n.append("In NYPAD, not in county")
+        # Tax status against NYPAD: protected fee land the assessor does not class as
+        # open space. Easements are left out because an eased parcel keeps its use class.
+        if (not cls_ok and r.nypad_status != "Not in NYPAD"
+                and isinstance(r.nypad_category, str) and "Fee" in r.nypad_category):
+            taxable = str(r.roll_section or "").startswith("1")
+            n.append("NYPAD fee land with non-open-space class"
+                     + (" (taxable)" if taxable else ""))
         if r.unit_count > 1:
             n.append(f"Shared land: {r.unit_count} unit parcels map to this same lot")
         return "; ".join(n) or None
