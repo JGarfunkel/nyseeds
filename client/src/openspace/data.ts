@@ -130,7 +130,11 @@ export interface CountySummaryData {
   counties: Record<string, CountySummary>;
 }
 
+// Map-only key: large parcel that is not open space class and not in NYPAD.
+export const NOT_OS_NOT_NYPAD = "Not open space class, not in NYPAD";
+
 export const STATUS_STYLE: Record<string, { badge: string; fill: string }> = {
+  [NOT_OS_NOT_NYPAD]: { badge: "bg-purple-100 text-purple-800", fill: "#7e22ce" },
   "Not in NYPAD": { badge: "bg-red-100 text-red-800", fill: "#dc2626" },
   "Partly in NYPAD": { badge: "bg-amber-100 text-amber-800", fill: "#d97706" },
   "In NYPAD": { badge: "bg-green-100 text-green-800", fill: "#16a34a" },

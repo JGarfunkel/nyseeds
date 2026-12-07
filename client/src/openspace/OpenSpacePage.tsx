@@ -8,6 +8,7 @@ import {
   fetchCsv,
   fetchJson,
   joinUrl,
+  NOT_OS_NOT_NYPAD,
   num,
   STATUS_STYLE,
   STATUSES,
@@ -203,7 +204,13 @@ export default function OpenSpacePage() {
     ? county?.municipalities.find((m) => m.name === selected.municipality)
     : undefined;
   const mapMuni = selectedMuni ?? muniEntry;
-  const statusById = useMemo(() => new Map(all.map((p) => [p.parcel_id, p.nypad_status])), [all]);
+  const statusById = useMemo(() => new Map(
+      all.map((p) => [
+        p.parcel_id,
+        // Not-in-NYPAD parcels that aren't open space class get their own map colour.
+        !isOpenSpace(p) && p.nypad_status === "Not in NYPAD" ? NOT_OS_NOT_NYPAD : p.nypad_status,
+      ]),
+    ), [all]);
   const totals = useMemo(() => {
     const t: Record<string, { n: number; acres: number }> = {};
     for (const p of filtered) {
